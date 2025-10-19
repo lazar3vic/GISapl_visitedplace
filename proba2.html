@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Visited Places Tracker</title>
+  <link
+    rel="stylesheet"
+    href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+    crossorigin=""
+  />
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      margin: 0;
+      padding: 0;
+      background: #f9f9f9;
+    }
+    header {
+      background: #3f51b5;
+      color: white;
+      padding: 10px 20px;
+      text-align: center;
+    }
+    nav a {
+      color: white;
+      margin: 0 10px;
+      text-decoration: none;
+      font-weight: bold;
+    }
+    .page {
+      display: none;
+      padding: 20px;
+    }
+    .active {
+      display: block;
+    }
+    #map {
+      height: 70vh;
+      min-height: 500px;
+      border-radius: 10px;
+      overflow: hidden;
+      margin-top: 10px;
+    }
+    .card {
+      background: white;
+      padding: 15px;
+      margin: 10px 0;
+      border-radius: 8px;
+      box-shadow: 0 2px 5px rgba(0,0,0,0.1);
+    }
+    button {
+      background: #3f51b5;
+      color: white;
+      border: none;
+      padding: 8px 12px;
+      border-radius: 4px;
+      cursor: pointer;
+    }
+    button:hover {
+      background: #303f9f;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Visited Places Tracker</h1>
+    <nav>
+      <a href="#home">Home</a>
+      <a href="#map">Map</a>
+      <a href="#add">Add Place</a>
+      <a href="#places">My Places</a>
+      <a href="#about">About</a>
+    </nav>
+  </header>
+
+  <main>
+    <section id="home" class="page active">
+      <div class="card">
+        <h2>Welcome</h2>
+        <p>Use this site to track and visualize all the countries and cities you've visited!</p>
+      </div>
+    </section>
+
+    <section id="mapPage" class="page">
+      <h2>Interactive Map</h2>
+      <div id="map" class="card"></div>
+    </section>
+
+    <section id="add" class="page">
+      <h2>Add a New Place</h2>
+      <form id="addForm" class="card">
+        <label>Place Name:</label><br>
+        <input type="text" id="placeName" required /><br><br>
+        <label>Country:</label><br>
+        <input type="text" id="placeCountry" required /><br><br>
+        <label>Notes:</label><br>
+        <textarea id="placeNotes" rows="3"></textarea><br><br>
+        <button type="submit">Add Place</button>
+      </form>
+    </section>
+
+    <section id="places" class="page">
+      <h2>My Visited Places</h2>
+      <div id="placesList"></div>
+    </section>
+
+    <section id="about" class="page">
+      <div class="card">
+        <h2>About</h2>
+        <p>This website helps you manage and visualize the countries and cities you've visited. It uses <b>Leaflet</b> for mapping and stores data locally in your browser.</p>
+      </div>
+    </section>
+  </main>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+  <script>
+    document.addEventListener('DOMContentLoaded', () => {
+      // Simple SPA Navigation
+      function showPage(hash) {
+        document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+        if (!hash) hash = '#home';
+        const pageId = hash.replace('#', '') + (hash === '#map' ? 'Page' : '');
+        document.getElementById(pageId)?.classList.add('active');
+        if (hash === '#map') {
+          setTimeout(() => map.invalidateSize(), 500);
+        }
+      }
+      window.addEventListener('hashchange', () => showPage(location.hash));
+      showPage(location.hash);
+
+      // Initialize Map after DOM is ready
+      const map = L.map('map', { center: [20, 0], zoom: 2, worldCopyJump: true });
+      L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        maxZoom: 18,
+        attribution: '&copy; OpenStreetMap contributors'
+      }).addTo(map);
+
+      // Ensure map resizes correctly
+      setTimeout(() => map.invalidateSize(), 1000);
+      window.addEventListener('load', () => map.invalidateSize());
+
+      // Try to get user's location
+      map.locate({ setView: true, maxZoom: 6 });
+
+      // Handle adding markers
+      const storedPlaces = JSON.parse(localStorage.getItem('places') || '[]');
+      storedPlaces.forEach(p => {
+        if (p.coords) {
+          L.marker(p.coords).addTo(map).bindPopup(`<b>${p.name}</b><br>${p.country}`);
+        }
+      });
+
+      map.on('click', (e) => {
+        const name = prompt('Enter the name of this place:');
+        if (!name) return;
+        const country = prompt('Enter country name:');
+        const place = { name, country, coords: [e.latlng.lat, e.latlng.lng] };
+        storedPlaces.push(place);
+        localStorage.setItem('places', JSON.stringify(storedPlaces));
+        L.marker(e.latlng).addTo(map).bindPopup(`<b>${name}</b><br>${country}`);
+      });
+
+      // Add via form
+      document.getElementById('addForm').addEventListener('submit', (e) => {
+        e.preventDefault();
+        const name = document.getElementById('placeName').value;
+        const country = document.getElementById('placeCountry').value;
+        const notes = document.getElementById('placeNotes').value;
+        const place = { name, country, notes };
+        storedPlaces.push(place);
+        localStorage.setItem('places', JSON.stringify(storedPlaces));
+        alert('Place added successfully!');
+        e.target.reset();
+        renderPlaces();
+      });
+
+      // Display saved places
+      function renderPlaces() {
+        const list = document.getElementById('placesList');
+        list.innerHTML = '';
+        storedPlaces.forEach((p, i) => {
+          const div = document.createElement('div');
+          div.className = 'card';
+          div.innerHTML = `<b>${p.name}</b> - ${p.country}<br>${p.notes || ''}<br><button onclick="removePlace(${i})">Remove</button>`;
+          list.appendChild(div);
+        });
+      }
+
+      window.removePlace = (index) => {
+        storedPlaces.splice(index, 1);
+        localStorage.setItem('places', JSON.stringify(storedPlaces));
+        renderPlaces();
+      };
+
+      renderPlaces();
+    });
+  </script>
+</body>
+</html>
